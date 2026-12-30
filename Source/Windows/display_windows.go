@@ -99,14 +99,14 @@ func run(mode string) error {
 				id += fmt.Sprintf(".%d", j+1)
 			}
 			name := strings.TrimSpace("显示器 " + id + " · " + syscall.UTF16ToString(m.Description[:]))
-			source := m.read()
+			d := device{read: m.read, write: m.write, pause: func() { time.Sleep(250 * time.Millisecond) }}
+			source := d.readSource()
 			if !validInput(source) {
 				report = append(report, name+" · 无法读取信号源")
 				continue
 			}
-			inputs := m.inputs()
-			p := planFor(source, inputs)
-			d := device{inputs: inputs, read: m.read, write: m.write, pause: func() { time.Sleep(250 * time.Millisecond) }}
+			d.inputs = m.inputs()
+			p := planFor(source, d.inputs)
 			screens = append(screens, screen{name, prefs, d, p})
 			targets := "手动选择"
 			if !p.manual {

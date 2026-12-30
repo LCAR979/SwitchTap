@@ -16,6 +16,17 @@ type device struct {
 	devices []peripheral
 }
 
+// Retry failed reads only before writing. After a write, missing replies
+// are part of the switch confirmation protocol.
+func (d device) readSource() int {
+	source := d.read()
+	for retry := 0; source == 0 && retry < 2; retry++ {
+		d.pause()
+		source = d.read()
+	}
+	return source
+}
+
 func (d device) switchInput(source, target int) error {
 	if !validInput(source) {
 		return fmt.Errorf("%s", inputReadFailure)
@@ -28,7 +39,7 @@ func (d device) switchInput(source, target int) error {
 			return fmt.Errorf("%s连接或通道已变化，未切换。", p.kind)
 		}
 	}
-	current := d.read()
+	current := d.readSource()
 	if !validInput(current) {
 		return fmt.Errorf("%s", inputReadFailure)
 	}
