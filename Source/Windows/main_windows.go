@@ -60,9 +60,9 @@ type physicalMonitor struct {
 
 // TASKDIALOGCONFIG and TASKDIALOG_BUTTON use one-byte packing in commctrl.h.
 // Keep the x64 pointer fields pinned for the entire modal call.
-func prompt(title, detail string, buttons, options []string, confirm bool) (int, links, error) {
-	if confirm {
-		return confirmDialog(title, detail, buttons)
+func prompt(title, detail string, buttons, options []string, state *confirmation) (int, links, error) {
+	if state != nil {
+		return confirmDialog(title, detail, buttons, state)
 	}
 	dialog := dll("comctl32").NewProc("TaskDialogIndirect")
 	if dialog.Find() != nil || unsafe.Sizeof(uintptr(0)) != 8 {

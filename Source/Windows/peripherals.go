@@ -23,7 +23,7 @@ func (k links) String() string {
 	return "鼠标和键盘"
 }
 
-type askUser func(string, string, []string, []string, bool) (int, links, error)
+type askUser func(string, string, []string, []string, *confirmation) (int, links, error)
 type peripheral struct {
 	kind                   links
 	key, file              string
@@ -58,7 +58,7 @@ func (p *peripheral) configure(base string, input int, ask askUser, change bool)
 			labels = append(labels, fmt.Sprintf("通道 %d", i))
 		}
 	}
-	index, _, err := ask("选择"+p.kind.String()+"通道", fmt.Sprintf("%s · %s当前在通道 %d", inputName(input), p.kind, p.current), []string{"继续"}, labels, false)
+	index, _, err := ask("选择"+p.kind.String()+"通道", fmt.Sprintf("%s · %s当前在通道 %d", inputName(input), p.kind, p.current), []string{"继续"}, labels, nil)
 	if err != nil {
 		return err
 	}

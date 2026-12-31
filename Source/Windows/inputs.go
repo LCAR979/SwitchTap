@@ -167,7 +167,42 @@ func inputNames(codes []int) []string {
 	return labels
 }
 
-func selectScreen(screens []screen, prompt askUser, discover func(links) ([]peripheral, func(), error)) error {
+type confirmation struct {
+	base            string
+	source          int
+	linked          links
+	targets         []int
+	target          int
+	channels, reset bool
+}
+
+func hasSavedChannel(base string, target int) bool {
+	if base == "" {
+		return false
+	}
+	entries, _ := os.ReadDir(filepath.Dir(base))
+	prefix := filepath.Base(base) + "-"
+	suffix := fmt.Sprintf("-%02x", target)
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), prefix) && strings.HasSuffix(entry.Name(), suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+func selectScreen(screens []screen, prompt askUser, discover func(links) ([]peripheral, func(), error), linkFile string) error {
+	var state confirmation
+	if linkFile != "" {
+		data, err := os.ReadFile(linkFile)
+		if err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("无法读取鼠标和键盘设置。")
+		}
+		if len(data) == 1 && links(data[0]) & ^(mouse|keyboard) == 0 {
+			state.linked = links(data[0])
+		}
+	}
+	saved := state.linked
 	var names []string
 	for _, s := range screens {
 		names = append(names, s.name+" · "+inputName(s.source))
@@ -195,47 +230,57 @@ func selectScreen(screens []screen, prompt askUser, discover func(links) ([]peri
 			}
 		}
 	}
-	change := false
+
 	for {
 		index := 0
 		var err error
-		if selected >= 0 && !change {
+		if selected >= 0 {
 			index = selected
 		} else if len(screens) > 1 {
-			index, _, err = prompt("选择显示器", "", []string{"继续"}, names, false)
+			index, _, err = prompt("选择显示器", "", []string{"继续"}, names, nil)
 			if err != nil || index < 0 {
 				return err
 			}
 		}
 		s := screens[index]
 		target := s.preferred(readPair(s.prefs))
-		if target == 0 || (change && len(s.targets) > 1) {
+		if target == 0 {
 			detail := s.name + " · 当前为 " + inputName(s.source)
 			if s.manual {
 				detail += "\n未获取完整接口列表，请按显示器上的标识选择。"
 			}
-			selected, _, err := prompt("选择目标信号源", detail, []string{"继续"}, inputNames(s.targets), false)
+			selected, _, err := prompt("选择目标信号源", detail, []string{"继续"}, inputNames(s.targets), nil)
 			if err != nil || selected < 0 {
 				return err
 			}
 			target = s.targets[selected]
 		}
-		actions := []string{"切换信号源", "更改"}
-
 		detail := ""
 		if len(screens) > 1 {
 			detail = s.name
 		}
-		if change {
-			detail = strings.TrimSpace(detail + "\n可重新选择已勾选的三通道设备的通道。")
-		}
-		choice, linked, err := prompt(inputName(s.source)+" → "+inputName(target), detail, actions, nil, true)
+		state.base, state.source = s.prefs, s.source
+		state.targets = s.targets
+		state.target = target
+		state.channels = hasSavedChannel(s.prefs, target)
+		state.reset = false
+		choice, linked, err := prompt(inputName(s.source)+" → "+inputName(target), detail, []string{"切换信号源"}, nil, &state)
 		if err != nil || choice < 0 {
 			return err
 		}
+		state.linked = linked
 		if choice == 1 {
-			change = true
+			selected = -1
 			continue
+		}
+		target = state.target
+		if !slices.Contains(s.targets, target) {
+			return fmt.Errorf("目标接口不可用，请重新检测。")
+		}
+		if linkFile != "" && saved != linked {
+			if err := savePreference(linkFile, []byte{byte(linked)}); err != nil {
+				return fmt.Errorf("无法保存鼠标和键盘设置，未切换。请检查设置目录权限。")
+			}
 		}
 		if linked != 0 {
 			found, closeAll, err := discover(linked)
@@ -243,7 +288,7 @@ func selectScreen(screens []screen, prompt askUser, discover func(links) ([]peri
 				return err
 			}
 			defer closeAll()
-			if err := s.prepare(found, linked, s.prefs, target, prompt, change); err != nil {
+			if err := s.prepare(found, linked, s.prefs, target, prompt, state.reset); err != nil {
 				if err == cancelled {
 					return nil
 				}

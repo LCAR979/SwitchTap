@@ -126,5 +126,9 @@ func run(mode string) error {
 		alert(strings.Join(report, "\n"), 64)
 		return nil
 	}
-	return selectScreen(screens, prompt, discoverDevices)
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return fmt.Errorf("无法定位用户设置目录。")
+	}
+	return selectScreen(screens, prompt, discoverDevices, filepath.Join(dir, "SwitchTap", "links"))
 }

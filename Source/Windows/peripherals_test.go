@@ -11,7 +11,7 @@ func TestIndependentPeripherals(t *testing.T) {
 		source := 17
 		moved := links(0)
 		s := screen{device: device{read: func() int { return source }, write: func(v int) bool { source = v; return true }, pause: func() {}}, plan: planFor(17, []int{17, 18})}
-		ask := func(string, string, []string, []string, bool) (int, links, error) { return 0, selected, nil }
+		ask := func(string, string, []string, []string, *confirmation) (int, links, error) { return 0, selected, nil }
 		find := func(want links) ([]peripheral, func(), error) {
 			if want == 0 || want != selected {
 				t.Fatal("unexpected discovery")
@@ -30,7 +30,7 @@ func TestIndependentPeripherals(t *testing.T) {
 			}
 			return found, func() {}, nil
 		}
-		if err := selectScreen([]screen{s}, ask, find); err != nil || source != 18 || moved != selected {
+		if err := selectScreen([]screen{s}, ask, find, ""); err != nil || source != 18 || moved != selected {
 			t.Fatal(err, source, moved, selected)
 		}
 	}
@@ -53,7 +53,7 @@ func TestThreeChannels(t *testing.T) {
 	base := filepath.Join(t.TempDir(), "display")
 	p := peripheral{kind: keyboard, key: "a", count: 3, current: 2}
 	asked := 0
-	ask := func(_, _ string, buttons, options []string, _ bool) (int, links, error) {
+	ask := func(_, _ string, buttons, options []string, _ *confirmation) (int, links, error) {
 		asked++
 		if len(options) != 2 {
 			t.Fatal("no guessing")

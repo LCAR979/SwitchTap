@@ -75,16 +75,19 @@ func TestChoosePhysicalDisplayAndCorrectRememberedRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Select the second display, change the remembered target, then choose DP 1.
-	steps := []struct{ options, choice int }{{2, 1}, {0, 1}, {2, 1}, {7, 1}, {0, 0}}
-	prompt := func(_, _ string, buttons, options []string, mouse bool) (int, links, error) {
+	steps := []struct{ options, choice int }{{2, 1}, {0, 1}, {2, 1}, {0, 0}}
+	prompt := func(_, _ string, buttons, options []string, state *confirmation) (int, links, error) {
 		if len(steps) == 0 || len(options) != steps[0].options {
 			t.Fatalf("unexpected choice %v", options)
 		}
 		choice := steps[0].choice
+		if state != nil && choice == 0 && writes == 0 {
+			state.target = state.targets[1]
+		}
 		steps = steps[1:]
 		return choice, 0, nil
 	}
-	if err := selectScreen([]screen{first, second}, prompt, nil); err != nil {
+	if err := selectScreen([]screen{first, second}, prompt, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if len(steps) != 0 || writes != 1 || source != 15 || readPair(second.prefs) != (pair{17, 15}) {
@@ -93,7 +96,7 @@ func TestChoosePhysicalDisplayAndCorrectRememberedRoute(t *testing.T) {
 	// Enumeration order changed. The only remaining prompt is confirmation.
 	second.plan = planFor(source, nil)
 	steps = append(steps, struct{ options, choice int }{0, 0})
-	if err := selectScreen([]screen{second, first}, prompt, nil); err != nil || writes != 2 || source != 17 {
+	if err := selectScreen([]screen{second, first}, prompt, nil, ""); err != nil || writes != 2 || source != 17 {
 		t.Fatal("saved monitor or reverse route lost")
 	}
 }
@@ -103,13 +106,13 @@ func TestCancelAndUnsupportedPort(t *testing.T) {
 	if d.switchInput(17, 18) == nil {
 		t.Fatal("absent target was allowed")
 	}
-	prompt := func(_, _ string, buttons, options []string, mouse bool) (int, links, error) {
-		if len(options) > 0 || !mouse {
+	prompt := func(_, _ string, buttons, options []string, state *confirmation) (int, links, error) {
+		if len(options) > 0 || state == nil {
 			t.Fatal("unexpected setup")
 		}
 		return -1, 0, nil
 	}
-	if err := selectScreen([]screen{{plan: planFor(17, d.inputs), device: d}}, prompt, nil); err != nil {
+	if err := selectScreen([]screen{{plan: planFor(17, d.inputs), device: d}}, prompt, nil, ""); err != nil {
 		t.Fatal(err)
 	}
 }

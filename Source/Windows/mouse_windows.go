@@ -227,28 +227,41 @@ func (h *winHID) send(slot, feature, fn byte, params ...byte) bool {
 }
 
 func (h *winHID) query(slot, feature, fn byte, params ...byte) []byte {
-	if !h.send(slot, feature, fn, params...) {
-		return nil
+	// Only retry read-only requests. Never repeat a channel change or
+	// retry an explicit HID++ error. Empty receiver slots are common.
+	attempts := 2
+	if slot == 0xff && feature == 0x83 {
+		attempts = 1
 	}
-	stop := time.Now().Add(650 * time.Millisecond)
-	for time.Now().Before(stop) {
-		for _, ch := range []struct {
-			f syscall.Handle
-			n int
-		}{{h.long, 20}, {h.short, 7}} {
-			if ch.f == 0 {
-				continue
-			}
-			r := make([]byte, ch.n)
-			if !hidTransfer(ch.f, r, false, 40) {
-				continue
-			}
-			matched, rejected := matchHIDReply(r, slot, feature, fn, params)
-			if rejected {
-				return nil
-			}
-			if matched {
-				return r
+	for attempt := 0; attempt < attempts; attempt++ {
+		if attempt > 0 {
+			// HID++ 2.0 echoes the software ID. Keep a delayed response
+			// from this retry out of the following feature lookup.
+			fn = fn&0xf0 | 0x0c
+		}
+		if !h.send(slot, feature, fn, params...) {
+			return nil
+		}
+		stop := time.Now().Add(650 * time.Millisecond)
+		for time.Now().Before(stop) {
+			for _, ch := range []struct {
+				f syscall.Handle
+				n int
+			}{{h.long, 20}, {h.short, 7}} {
+				if ch.f == 0 {
+					continue
+				}
+				r := make([]byte, ch.n)
+				if !hidTransfer(ch.f, r, false, 40) {
+					continue
+				}
+				matched, rejected := matchHIDReply(r, slot, feature, fn, params)
+				if rejected {
+					return nil
+				}
+				if matched {
+					return r
+				}
 			}
 		}
 	}
